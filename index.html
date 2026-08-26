@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Flash Reading</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card-bg: #ffffff;
+    --text: #1e293b;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --muted: #64748b;
+    --panel-bg: #f8fafc;
+    --border: #e2e8f0;
+    --success: #16a34a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  /* ---------- Top bar ---------- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px 14px;
+    color: #e2e8f0;
+    font-size: 14px;
+    flex-shrink: 0;
+    z-index: 5;
+  }
+  #topbar .stat { min-width: 70px; }
+  #topbar .stat.right { text-align: right; }
+  #timerDisplay {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  #gearBtn {
+    background: none;
+    border: none;
+    color: #e2e8f0;
+    font-size: 22px;
+    cursor: pointer;
+    padding: 6px 10px;
+    line-height: 1;
+    border-radius: 8px;
+  }
+  #gearBtn:active { background: rgba(255,255,255,0.15); }
+
+  /* ---------- Main flash area ---------- */
+  #flashArea {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    min-height: 0;
+  }
+  #wordButton {
+    width: 100%;
+    height: 100%;
+    max-width: 900px;
+    background: var(--card-bg);
+    border: none;
+    border-radius: 24px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 20px;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: transform 0.06s ease;
+  }
+  #wordButton:active { transform: scale(0.98); }
+  #wordText {
+    font-size: clamp(40px, 14vw, 160px);
+    font-weight: 800;
+    color: var(--text);
+    text-align: center;
+    word-break: break-word;
+    line-height: 1.1;
+  }
+  #tapHint {
+    position: absolute;
+    bottom: 14px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: rgba(255,255,255,0.55);
+    font-size: 13px;
+    pointer-events: none;
+  }
+
+  /* ---------- Start screen ---------- */
+  #startScreen, #endScreen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    color: #e2e8f0;
+    gap: 18px;
+  }
+  #startScreen h1, #endScreen h1 {
+    font-size: 28px;
+    margin: 0;
+  }
+  #startScreen p, #endScreen p {
+    color: #94a3b8;
+    margin: 0;
+    font-size: 15px;
+    max-width: 320px;
+  }
+  .bigBtn {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 18px 40px;
+    font-size: 20px;
+    font-weight: 700;
+    border-radius: 16px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(37,99,235,0.5);
+  }
+  .bigBtn:active { background: var(--accent-dark); }
+  .secondaryBtn {
+    background: rgba(255,255,255,0.1);
+    color: #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  #endScreen .resultBox {
+    background: rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 18px 28px;
+    font-size: 18px;
+  }
+  #endScreen .resultBox .time {
+    font-size: 36px;
+    font-weight: 800;
+    color: #4ade80;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ---------- Settings overlay ---------- */
+  #settingsOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 20;
+  }
+  #settingsPanel {
+    background: var(--panel-bg);
+    width: 100%;
+    max-width: 520px;
+    max-height: 88vh;
+    border-radius: 20px 20px 0 0;
+    overflow-y: auto;
+    padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+    color: var(--text);
+  }
+  #settingsPanel h2 {
+    margin: 0 0 4px 0;
+    font-size: 20px;
+  }
+  .settingsHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .closeBtn {
+    background: var(--border);
+    border: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    font-size: 18px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .settingSection {
+    margin-bottom: 26px;
+  }
+  .settingSection label.sectionTitle {
+    display: block;
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 10px;
+    color: var(--text);
+  }
+  .dictOption {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin-bottom: 6px;
+    background: white;
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .dictOption input { width: 18px; height: 18px; flex-shrink: 0; }
+  .dictOption .dictLabel { font-weight: 600; font-size: 14.5px; }
+  .dictOption .dictCount { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+
+  #wordCountRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  #wordCountSlider { flex: 1; height: 34px; }
+  #wordCountValue {
+    min-width: 42px;
+    text-align: center;
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--accent);
+  }
+
+  .toggleRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .switch {
+    position: relative;
+    width: 50px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-toggle {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background-color: #cbd5e1;
+    transition: 0.2s;
+    border-radius: 30px;
+  }
+  .slider-toggle:before {
+    position: absolute;
+    content: "";
+    height: 24px;
+    width: 24px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.2s;
+    border-radius: 50%;
+  }
+  input:checked + .slider-toggle { background-color: var(--accent); }
+  input:checked + .slider-toggle:before { transform: translateX(20px); }
+
+  #settingsDoneBtn {
+    width: 100%;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Top bar (visible during quiz) -->
+  <div id="topbar" class="hidden">
+    <div class="stat" id="progressDisplay">1 / 20</div>
+    <div class="stat" id="timerDisplay">0:00</div>
+    <button id="gearBtn" aria-label="Settings">&#9881;</button>
+  </div>
+
+  <!-- Start screen -->
+  <div id="startScreen">
+    <h1>Flash Reading</h1>
+    <p>Tap the button below to start a batch of words. The reader reads each word aloud, then taps to see the next one.</p>
+    <button class="bigBtn" id="startBtn">Start</button>
+    <button class="secondaryBtn" id="startSettingsBtn">Settings</button>
+  </div>
+
+  <!-- Flash card area -->
+  <div id="flashArea" class="hidden" style="position:relative;">
+    <button id="wordButton">
+      <span id="wordText">word</span>
+    </button>
+    <div id="tapHint">Tap anywhere to show the next word</div>
+  </div>
+
+  <!-- End screen -->
+  <div id="endScreen" class="hidden">
+    <h1>Batch complete!</h1>
+    <div class="resultBox" id="timerResultBox">
+      <div class="time" id="finalTime">0:00</div>
+      <div>to read 20 words</div>
+    </div>
+    <button class="bigBtn" id="restartBtn">Start New Batch</button>
+    <button class="secondaryBtn" id="endSettingsBtn">Settings</button>
+  </div>
+
+  <!-- Settings overlay -->
+  <div id="settingsOverlay" class="hidden">
+    <div id="settingsPanel">
+      <div class="settingsHeader">
+        <h2>Settings</h2>
+        <button class="closeBtn" id="closeSettingsBtn">&times;</button>
+      </div>
+
+      <div class="settingSection">
+        <label class="sectionTitle">Dictionary</label>
+        <div id="dictList"></div>
+      </div>
+
+      <div class="settingSection">
+        <label class="sectionTitle">Number of words: <span id="wordCountValue">20</span></label>
+        <div id="wordCountRow">
+          <input type="range" id="wordCountSlider" min="5" max="100" step="1" value="20">
+        </div>
+      </div>
+
+      <div class="settingSection">
+        <div class="toggleRow">
+          <label class="sectionTitle" style="margin-bottom:0;">Enable Timer</label>
+          <label class="switch">
+            <input type="checkbox" id="timerToggle">
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+      </div>
+
+      <button class="bigBtn" id="settingsDoneBtn">Done</button>
+    </div>
+  </div>
+
+<script src="words.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "flashReadingSettings";
+
+  const defaultSettings = {
+    dictionaryId: DICTIONARIES[0].id,
+    wordCount: 20,
+    timerEnabled: true
+  };
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...defaultSettings };
+      const parsed = JSON.parse(raw);
+      return { ...defaultSettings, ...parsed };
+    } catch (e) {
+      return { ...defaultSettings };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch (e) { /* ignore (private browsing etc) */ }
+  }
+
+  let settings = loadSettings();
+
+  // ---- DOM refs ----
+  const startScreen = document.getElementById("startScreen");
+  const flashArea = document.getElementById("flashArea");
+  const endScreen = document.getElementById("endScreen");
+  const topbar = document.getElementById("topbar");
+  const wordText = document.getElementById("wordText");
+  const wordButton = document.getElementById("wordButton");
+  const progressDisplay = document.getElementById("progressDisplay");
+  const timerDisplay = document.getElementById("timerDisplay");
+  const finalTime = document.getElementById("finalTime");
+  const timerResultBox = document.getElementById("timerResultBox");
+  const gearBtn = document.getElementById("gearBtn");
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const startSettingsBtn = document.getElementById("startSettingsBtn");
+  const endSettingsBtn = document.getElementById("endSettingsBtn");
+
+  const settingsOverlay = document.getElementById("settingsOverlay");
+  const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+  const settingsDoneBtn = document.getElementById("settingsDoneBtn");
+  const dictList = document.getElementById("dictList");
+  const wordCountSlider = document.getElementById("wordCountSlider");
+  const wordCountValue = document.getElementById("wordCountValue");
+  const timerToggle = document.getElementById("timerToggle");
+
+  // ---- Settings panel population ----
+  function renderDictOptions() {
+    dictList.innerHTML = "";
+    DICTIONARIES.forEach(dict => {
+      const label = document.createElement("label");
+      label.className = "dictOption";
+      label.innerHTML = `
+        <input type="radio" name="dict" value="${dict.id}" ${dict.id === settings.dictionaryId ? "checked" : ""}>
+        <span class="dictLabel">${dict.name}</span>
+        <span class="dictCount">${dict.words.length} words</span>
+      `;
+      dictList.appendChild(label);
+    });
+  }
+
+  function syncSettingsUI() {
+    renderDictOptions();
+    wordCountSlider.value = settings.wordCount;
+    wordCountValue.textContent = settings.wordCount;
+    timerToggle.checked = settings.timerEnabled;
+  }
+
+  function openSettings() {
+    syncSettingsUI();
+    settingsOverlay.classList.remove("hidden");
+  }
+  function closeSettings() {
+    settingsOverlay.classList.add("hidden");
+  }
+
+  gearBtn.addEventListener("click", openSettings);
+  startSettingsBtn.addEventListener("click", openSettings);
+  endSettingsBtn.addEventListener("click", openSettings);
+  closeSettingsBtn.addEventListener("click", closeSettings);
+  settingsDoneBtn.addEventListener("click", closeSettings);
+  settingsOverlay.addEventListener("click", (e) => {
+    if (e.target === settingsOverlay) closeSettings();
+  });
+
+  dictList.addEventListener("change", (e) => {
+    if (e.target.name === "dict") {
+      settings.dictionaryId = e.target.value;
+      saveSettings();
+    }
+  });
+  wordCountSlider.addEventListener("input", (e) => {
+    settings.wordCount = parseInt(e.target.value, 10);
+    wordCountValue.textContent = settings.wordCount;
+    saveSettings();
+  });
+  timerToggle.addEventListener("change", (e) => {
+    settings.timerEnabled = e.target.checked;
+    saveSettings();
+  });
+
+  // ---- Quiz state ----
+  let batchWords = [];
+  let currentIndex = 0;
+  let timerInterval = null;
+  let startTime = null;
+  let elapsedMs = 0;
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function getDictionary(id) {
+    return DICTIONARIES.find(d => d.id === id) || DICTIONARIES[0];
+  }
+
+  function buildBatch() {
+    const dict = getDictionary(settings.dictionaryId);
+    const pool = shuffle(dict.words);
+    const count = Math.min(settings.wordCount, pool.length);
+    const words = [];
+    // If requested count exceeds pool size, cycle through repeated shuffles.
+    while (words.length < settings.wordCount) {
+      const remaining = settings.wordCount - words.length;
+      const chunk = shuffle(dict.words).slice(0, Math.min(remaining, dict.words.length));
+      words.push(...chunk);
+    }
+    return words;
+  }
+
+  function formatTime(ms) {
+    const totalSeconds = Math.floor(ms / 1000);
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return mins + ":" + String(secs).padStart(2, "0");
+  }
+
+  function startTimer() {
+    startTime = Date.now();
+    elapsedMs = 0;
+    timerDisplay.textContent = "0:00";
+    timerInterval = setInterval(() => {
+      elapsedMs = Date.now() - startTime;
+      timerDisplay.textContent = formatTime(elapsedMs);
+    }, 200);
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    if (startTime) {
+      elapsedMs = Date.now() - startTime;
+    }
+  }
+
+  function showWord() {
+    wordText.textContent = batchWords[currentIndex];
+    progressDisplay.textContent = (currentIndex + 1) + " / " + batchWords.length;
+  }
+
+  function startBatch() {
+    batchWords = buildBatch();
+    currentIndex = 0;
+
+    startScreen.classList.add("hidden");
+    endScreen.classList.add("hidden");
+    flashArea.classList.remove("hidden");
+    topbar.classList.remove("hidden");
+
+    timerDisplay.style.visibility = settings.timerEnabled ? "visible" : "hidden";
+
+    showWord();
+
+    if (settings.timerEnabled) {
+      startTimer();
+    } else {
+      timerDisplay.textContent = "";
+    }
+  }
+
+  function advance() {
+    if (currentIndex < batchWords.length - 1) {
+      currentIndex++;
+      showWord();
+    } else {
+      finishBatch();
+    }
+  }
+
+  function finishBatch() {
+    if (settings.timerEnabled) stopTimer();
+
+    flashArea.classList.add("hidden");
+    topbar.classList.add("hidden");
+    endScreen.classList.remove("hidden");
+
+    if (settings.timerEnabled) {
+      timerResultBox.classList.remove("hidden");
+      finalTime.textContent = formatTime(elapsedMs);
+      timerResultBox.querySelector("div:last-child").textContent =
+        "to read " + batchWords.length + " word" + (batchWords.length === 1 ? "" : "s");
+    } else {
+      timerResultBox.classList.add("hidden");
+    }
+  }
+
+  wordButton.addEventListener("click", advance);
+  startBtn.addEventListener("click", startBatch);
+  restartBtn.addEventListener("click", startBatch);
+
+  // Prevent double-tap-to-zoom on iOS from interfering with rapid tapping.
+  let lastTouchEnd = 0;
+  document.addEventListener("touchend", function (e) {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) {
+      e.preventDefault();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
+
+  // Initial UI sync
+  syncSettingsUI();
+})();
+</script>
+</body>
+</html>
