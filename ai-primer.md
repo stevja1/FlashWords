@@ -1,4 +1,4 @@
-# AI Primer — Flash Reading
+# AI Primer — Flash Words
 
 Read this before making changes. It captures what the app is for, how it's built, and what not to break.
 
@@ -16,9 +16,10 @@ Two people, one screen: the tapper controls pacing, the reader just reads. Keep 
   - **Dictionaries** — radio button list (single-select, not checkboxes/multi-select)
   - **Number of words** — slider
   - **Enable Timer** — toggle
-- Settings must persist across sessions (currently via `localStorage`, key `flashReadingSettings`).
+- Settings must persist across sessions (currently via `localStorage`, key `flashReadingSettings` — this key name is a leftover from the app's original name and has NOT been renamed; see the note under Don'ts).
 - Multiple word dictionaries, differentiated by word length / reading grade level, sourced from public/free lists (SightWords.com-style Dolch lists, UFLI Heart Words — see Data sources below). Don't invent word lists from memory; verify against a real source before adding one.
 - Timer, when enabled, times a full batch and shows the result on the completion screen.
+- **"IDK" button**: a separate, always-visible control (not the main tap-to-advance area) that speaks the current word aloud via the browser's built-in `speechSynthesis` API. Deliberately NOT wired into the main tap-to-advance flow — see Dos/Don'ts.
 
 ## Current architecture
 
@@ -39,38 +40,45 @@ Batch building: `buildBatch()` shuffles the selected dictionary and takes `wordC
 - Preserve mobile-first sizing: large tap targets, `clamp()`-based responsive word text, safe-area insets (`env(safe-area-inset-*)`), no page scroll/zoom during use.
 - Keep settings changes reflected immediately in `localStorage` (no separate "save" step beyond closing the panel).
 - Keep the dictionary list, word-count slider, and timer toggle as the only three settings unless the user explicitly asks for more — don't add scope on your own initiative.
+- If adding speech features (TTS or speech recognition), feature-detect the relevant API and degrade invisibly (hide the control) rather than showing a broken/error state on unsupported browsers — this is what the IDK button does with `"speechSynthesis" in window`.
 
 ## Don'ts
 
-- Don't add a backend, API calls, or any dependency that requires the page to be served by anything smarter than a static file server.
+- Don't add a backend, API calls, or any dependency that requires the page to be served by anything smarter than a static file server. Note: browser-native `SpeechRecognition` (listening/speech-to-text, as opposed to `speechSynthesis`/text-to-speech which is already in use) is NOT purely on-device in Chrome — it streams audio to Google's servers. If speech-to-text / "did they read it correctly" verification is ever requested, flag that privacy/offline trade-off to the user before building, and note that Safari/iPad (the likely primary device per the original spec) has weak/inconsistent support for it. This was discussed with the user and intentionally not built yet.
 - Don't switch the settings UI away from radio buttons (dictionaries) or a slider (word count) — those were explicit requirements, not arbitrary choices.
 - Don't remove or weaken the tap-anywhere-on-the-card interaction in favor of something requiring more precision (e.g. a tiny "next" button only) — the whole point is fast, low-friction advancing.
+- Don't wire the IDK/speak-word button into the main tap-to-advance flow, and don't make TTS speak automatically as words are shown — the user explicitly chose a manual "IDK button" design over an autoplay/always-speak mode specifically so it doesn't give away the word before the reader attempts it.
 - Don't silently change or renumber dictionary `id`s — they're what `localStorage` remembers as the user's last-selected dictionary. If a dictionary is renamed or removed, handle the case where a returning user's saved `dictionaryId` no longer exists (currently `getDictionary()` falls back to `DICTIONARIES[0]` if the id isn't found, which is fine — preserve that fallback).
 - Don't fabricate word-count or word-list numbers in documentation — verify by actually loading `words.js` and counting (see testing approach below).
+- Don't rename the `flashReadingSettings` localStorage key to match the app's current name — doing so would silently reset every existing user's saved settings (dictionary choice, word count, timer preference) back to defaults. Leave it as-is unless the user explicitly asks for a migration (which would need old-key-read → new-key-write-and-delete logic, not just a rename).
 
 ## Data sources so far
 
 - **Dolch Sight Words** (Edward Dolch, 1936) — public-domain, long-standing standard word list, grouped by Pre-K, Kindergarten, 1st–3rd grade, and a Nouns list, as commonly published by sightwords.com. 6 base lists + 2 combined ("All Dolch Words", "Everything").
 - **UFLI Heart Words** (94 words) — University of Florida Literacy Institute's list of "permanently irregular" high-frequency words. Source: https://ufli.education.ufl.edu/wp-content/uploads/2022/09/UFLI_Heart_Word_Printable_Cards.pdf. UFLI's own page states ~90 words; our extracted list has 94 unique words with no duplicates — treat that as a minor discrepancy in UFLI's own summary text, not a data bug, unless re-verified otherwise.
+- **UFLI Heart Words (4 Letters or Less)** (39 words) — derived programmatically from the full UFLI list (`.filter(w => w.length <= 4)`), not hand-curated. If asked for more "N letters or less" variants of any dictionary, prefer this derived-filter pattern over hardcoding a second word array.
 
 ## How to test changes
 
 No test suite exists yet — verify manually each time:
 
-1. Serve the directory locally: `python3 -m http.server 8934 --directory <path>`.
+1. Serve the directory locally: `python3 -m http.server 8934 --directory <path>`. In this environment, background the server with `(nohup python3 -m http.server 8934 --directory . >/tmp/server.log 2>&1 &)` in its own bash call — chaining `&` with further commands in the same compound statement has been unreliable here (spurious exit code 144).
 2. Drive it with Playwright (`chromium.launch({ executablePath: '/opt/pw-browsers/chromium' })` in this environment) through: load → open settings → change dictionary/word count/timer → close → start batch → tap through to completion → screenshot each state.
 3. Actually read the screenshots — don't just check for absence of `pageerror`/console errors.
 4. If you touch `words.js`, sanity-check the data itself (word counts, no duplicates) with a quick Node script rather than eyeballing a long array literal.
+5. For `speechSynthesis`/`SpeechRecognition` testing: headless Chromium here has a real (if voiceless) `speechSynthesis` implementation. To verify calls without breaking the native API, wrap/spy on the existing `window.speechSynthesis.speak`/`.cancel` methods via `addInitScript` rather than replacing `window.speechSynthesis` outright (it's a non-configurable native property and reassignment silently doesn't stick) or replacing `SpeechSynthesisUtterance` (the native `speak()` will reject a non-native utterance object with a TypeError).
 
 ## Outstanding / possible follow-ups (not yet requested by the user — don't build unprompted)
 
 - **Fry 1000-word list** — considered as an additional dictionary source for finer grade granularity beyond Dolch. Research stalled because sightwords.com's Fry page (`https://www.sightwords.com/sight-words/fry/`) returned HTTP 525 server errors during two attempts. Worth retrying, or finding an alternate citable source, if the user asks for more granularity.
 - **Custom/user-editable word lists** — not requested yet.
-- **Audio/TTS for words** — explicitly not part of the design; a human reader reads aloud per the original spec. Don't add TTS unless asked.
+- **Speech-to-text "did they read it correctly" verification** — discussed with the user (feasibility question). Not built. See the Don'ts entry above for the privacy/offline/browser-support trade-offs to raise again if this comes up.
 - **Deployment instructions / README** for S3 + CloudFront (or nginx/Apache) — not yet written. The user said hosting specifics aren't Claude's concern ("don't worry about how it will be hosted"), so only write this if asked.
+- **`flashReadingSettings` localStorage key** still reflects the app's original name ("Flash Reading"). Left as-is per the Don'ts note above — only touch this with an explicit migration if asked.
 
 ## Where things live
 
-- Working files for this session were built under `/home/claude/flash-reading/` in the cloud workspace (session-local, not persistent across sessions).
+- Working files for this session were built under `/home/claude/flash-reading/` in the cloud workspace (session-local, not persistent across sessions) — note this directory name also predates the app's rename to "Flash Words" and is just a local path, not user-facing.
 - Deliverables (`index.html`, `words.js`) have been sent to the user via SendUserFile each time they changed — the user's own copy on their machine/hosting is the source of truth going forward, not this project's session workspace. When resuming work, ask the user for their current files (or ask them to re-upload) rather than assuming the last-built version in a fresh session's workspace is current.
 - Project doc `claude/build-notes.md` tracks build history and status per version. Update both that file and this primer when making non-trivial changes — build-notes.md is the changelog, this file (`claude/ai-primer.md`) is the standing reference; keep the "Dos/Don'ts/requirements" sections here stable and put version-specific narrative in build-notes.md instead.
+- The claude.ai Project container itself is currently still named "Flash Reading" — the Projects tool available in this session has no method to rename the project entity itself (only to read/write/delete docs within it). If the user wants the Project's own name changed to match the app, they need to do that from the claude.ai project settings UI directly; mention this if it comes up.
