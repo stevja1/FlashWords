@@ -284,6 +284,41 @@
     width: 100%;
     margin-top: 4px;
   }
+
+  /* ---------- About section ---------- */
+  #aboutSection {
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    margin-bottom: 22px;
+  }
+  #aboutSection .aboutDesc {
+    font-size: 14px;
+    color: var(--text);
+    margin: 0 0 14px 0;
+    line-height: 1.4;
+  }
+  #aboutSection .sourcesTitle {
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    margin: 0 0 8px 0;
+  }
+  #aboutSection ul {
+    margin: 0;
+    padding: 0 0 0 18px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  #aboutSection ul li { margin-bottom: 4px; }
+  #aboutSection a {
+    color: var(--accent);
+    text-decoration: none;
+    word-break: break-word;
+  }
+  #aboutSection a:active { color: var(--accent-dark); }
 </style>
 </head>
 <body>
@@ -350,6 +385,16 @@
             <span class="slider-toggle"></span>
           </label>
         </div>
+      </div>
+
+      <div id="aboutSection">
+        <label class="sectionTitle">About</label>
+        <p class="aboutDesc">Flash Reading shows one word at a time so a reader can practice recognizing it quickly, while a helper taps to advance through a batch of words.</p>
+        <p class="sourcesTitle">Dictionary sources</p>
+        <ul>
+          <li><strong>Dolch lists</strong> (Pre-K, Kindergarten, 1st&ndash;3rd Grade, Nouns, and combined lists) &mdash; Edward Dolch's 1936 sight word list, as commonly published by <a href="https://www.sightwords.com" target="_blank" rel="noopener">SightWords.com</a>.</li>
+          <li><strong>UFLI Heart Words</strong> (and the 4-letters-or-less variant) &mdash; the <a href="https://ufli.education.ufl.edu/" target="_blank" rel="noopener">University of Florida Literacy Institute</a>'s list of permanently irregular high-frequency words.</li>
+        </ul>
       </div>
 
       <button class="bigBtn" id="settingsDoneBtn">Done</button>
