@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Flash Words</title>
+<title>Flash Reading</title>
 <style>
   :root {
     --bg: #0f172a;
@@ -319,6 +319,28 @@
     word-break: break-word;
   }
   #aboutSection a:active { color: var(--accent-dark); }
+
+  /* ---------- IDK (speak word) button ---------- */
+  #idkBtn {
+    position: absolute;
+    bottom: 22px;
+    right: 22px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15,23,42,0.85);
+    color: #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 12px 18px;
+    border-radius: 30px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 2;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  }
+  #idkBtn:active { background: rgba(15,23,42,0.98); }
+  #idkBtn .speakerIcon { font-size: 17px; line-height: 1; }
 </style>
 </head>
 <body>
@@ -332,7 +354,7 @@
 
   <!-- Start screen -->
   <div id="startScreen">
-    <h1>Flash Words</h1>
+    <h1>Flash Reading</h1>
     <p>Tap the button below to start a batch of words. The reader reads each word aloud, then taps to see the next one.</p>
     <button class="bigBtn" id="startBtn">Start</button>
     <button class="secondaryBtn" id="startSettingsBtn">Settings</button>
@@ -342,6 +364,9 @@
   <div id="flashArea" class="hidden" style="position:relative;">
     <button id="wordButton">
       <span id="wordText">word</span>
+    </button>
+    <button id="idkBtn" class="hidden" aria-label="Read the word aloud">
+      <span class="speakerIcon">&#128264;</span> IDK
     </button>
     <div id="tapHint">Tap anywhere to show the next word</div>
   </div>
@@ -389,7 +414,7 @@
 
       <div id="aboutSection">
         <label class="sectionTitle">About</label>
-        <p class="aboutDesc">Flash Words shows one word at a time so a reader can practice recognizing it quickly, while a helper taps to advance through a batch of words.</p>
+        <p class="aboutDesc">Flash Reading shows one word at a time so a reader can practice recognizing it quickly, while a helper taps to advance through a batch of words.</p>
         <p class="sourcesTitle">Dictionary sources</p>
         <ul>
           <li><strong>Dolch lists</strong> (Pre-K, Kindergarten, 1st&ndash;3rd Grade, Nouns, and combined lists) &mdash; Edward Dolch's 1936 sight word list, as commonly published by <a href="https://www.sightwords.com" target="_blank" rel="noopener">SightWords.com</a>.</li>
@@ -440,6 +465,7 @@
   const topbar = document.getElementById("topbar");
   const wordText = document.getElementById("wordText");
   const wordButton = document.getElementById("wordButton");
+  const idkBtn = document.getElementById("idkBtn");
   const progressDisplay = document.getElementById("progressDisplay");
   const timerDisplay = document.getElementById("timerDisplay");
   const finalTime = document.getElementById("finalTime");
@@ -579,7 +605,28 @@
     progressDisplay.textContent = (currentIndex + 1) + " / " + batchWords.length;
   }
 
+  // ---- Text-to-speech ("IDK" button) ----
+  const ttsSupported = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  if (ttsSupported) {
+    idkBtn.classList.remove("hidden");
+  }
+
+  function speakCurrentWord() {
+    if (!ttsSupported) return;
+    window.speechSynthesis.cancel(); // stop any word still being spoken
+    const utterance = new SpeechSynthesisUtterance(batchWords[currentIndex]);
+    utterance.lang = "en-US";
+    utterance.rate = 0.85;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  idkBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    speakCurrentWord();
+  });
+
   function startBatch() {
+    if (ttsSupported) window.speechSynthesis.cancel();
     batchWords = buildBatch();
     currentIndex = 0;
 
@@ -600,6 +647,7 @@
   }
 
   function advance() {
+    if (ttsSupported) window.speechSynthesis.cancel();
     if (currentIndex < batchWords.length - 1) {
       currentIndex++;
       showWord();
