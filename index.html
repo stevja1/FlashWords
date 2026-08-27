@@ -320,27 +320,39 @@
   }
   #aboutSection a:active { color: var(--accent-dark); }
 
-  /* ---------- IDK (speak word) button ---------- */
-  #idkBtn {
+  /* ---------- Card corner controls (Back / IDK) ---------- */
+  /* Sized 40% larger than the original (padding/font/icon/radius/gap all x1.4)
+     to reduce mis-clicks; side margins tightened a bit to keep both buttons
+     from crowding/overlapping on narrow phone widths. */
+  .cardCornerBtn {
     position: absolute;
-    bottom: 22px;
-    right: 22px;
+    bottom: 16px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 14px;
     background: rgba(15,23,42,0.85);
     color: #e2e8f0;
     border: 1px solid rgba(255,255,255,0.2);
-    padding: 12px 18px;
-    border-radius: 30px;
-    font-size: 15px;
+    padding: 25px 36px;
+    border-radius: 50px;
+    font-size: 27px;
     font-weight: 700;
     cursor: pointer;
     z-index: 2;
     box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    -webkit-user-select: none;
+    user-select: none;
   }
-  #idkBtn:active { background: rgba(15,23,42,0.98); }
-  #idkBtn .speakerIcon { font-size: 17px; line-height: 1; }
+  .cardCornerBtn:active { background: rgba(15,23,42,0.98); transform: scale(0.97); }
+  .cardCornerBtn .btnIcon { font-size: 31px; line-height: 1; }
+
+  #idkBtn { right: 14px; }
+  #backBtn { left: 14px; }
+  #backBtn:disabled {
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body>
@@ -365,8 +377,11 @@
     <button id="wordButton">
       <span id="wordText">word</span>
     </button>
-    <button id="idkBtn" class="hidden" aria-label="Read the word aloud">
-      <span class="speakerIcon">&#128264;</span> IDK
+    <button id="backBtn" class="cardCornerBtn" aria-label="Go back to the previous word" disabled>
+      <span class="btnIcon">&#8249;</span> Back
+    </button>
+    <button id="idkBtn" class="cardCornerBtn hidden" aria-label="Read the word aloud">
+      <span class="btnIcon">&#128264;</span> IDK
     </button>
     <div id="tapHint">Tap anywhere to show the next word</div>
   </div>
@@ -466,6 +481,7 @@
   const wordText = document.getElementById("wordText");
   const wordButton = document.getElementById("wordButton");
   const idkBtn = document.getElementById("idkBtn");
+  const backBtn = document.getElementById("backBtn");
   const progressDisplay = document.getElementById("progressDisplay");
   const timerDisplay = document.getElementById("timerDisplay");
   const finalTime = document.getElementById("finalTime");
@@ -603,6 +619,7 @@
   function showWord() {
     wordText.textContent = batchWords[currentIndex];
     progressDisplay.textContent = (currentIndex + 1) + " / " + batchWords.length;
+    backBtn.disabled = currentIndex === 0;
   }
 
   // ---- Text-to-speech ("IDK" button) ----
@@ -623,6 +640,11 @@
   idkBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     speakCurrentWord();
+  });
+
+  backBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    goBack();
   });
 
   function startBatch() {
@@ -654,6 +676,13 @@
     } else {
       finishBatch();
     }
+  }
+
+  function goBack() {
+    if (currentIndex === 0) return;
+    if (ttsSupported) window.speechSynthesis.cancel();
+    currentIndex--;
+    showWord();
   }
 
   function finishBatch() {
