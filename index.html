@@ -96,7 +96,9 @@
     text-align: center;
     word-break: break-word;
     line-height: 1.1;
+    transition: color 0.15s ease;
   }
+  #wordText.confirming { color: var(--success); }
   #tapHint {
     position: absolute;
     bottom: 14px;
@@ -320,13 +322,12 @@
   }
   #aboutSection a:active { color: var(--accent-dark); }
 
-  /* ---------- Card corner controls (Back / IDK) ---------- */
-  /* Sized 40% larger than the original (padding/font/icon/radius/gap all x1.4)
-     to reduce mis-clicks; side margins tightened a bit to keep both buttons
-     from crowding/overlapping on narrow phone widths. */
-  .cardCornerBtn {
+  /* ---------- Back button ---------- */
+  #backBtn {
     position: absolute;
     bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 14px;
@@ -343,11 +344,8 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  .cardCornerBtn:active { background: rgba(15,23,42,0.98); transform: scale(0.97); }
-  .cardCornerBtn .btnIcon { font-size: 31px; line-height: 1; }
-
-  #idkBtn { right: 14px; }
-  #backBtn { left: 14px; }
+  #backBtn:active { background: rgba(15,23,42,0.98); transform: translateX(-50%) scale(0.97); }
+  #backBtn .btnIcon { font-size: 31px; line-height: 1; }
   #backBtn:disabled {
     opacity: 0.35;
     cursor: default;
@@ -367,7 +365,7 @@
   <!-- Start screen -->
   <div id="startScreen">
     <h1>Flash Words</h1>
-    <p>Tap the button below to start a batch of words. The reader reads each word aloud, then taps to see the next one.</p>
+    <p>Tap the button below to start a batch of words. The reader reads each word aloud, then taps the screen — the word is read back and the next one appears.</p>
     <button class="bigBtn" id="startBtn">Start</button>
     <button class="secondaryBtn" id="startSettingsBtn">Settings</button>
   </div>
@@ -377,13 +375,10 @@
     <button id="wordButton">
       <span id="wordText">word</span>
     </button>
-    <button id="backBtn" class="cardCornerBtn" aria-label="Go back to the previous word" disabled>
+    <button id="backBtn" aria-label="Go back to the previous word" disabled>
       <span class="btnIcon">&#8249;</span> Back
     </button>
-    <button id="idkBtn" class="cardCornerBtn hidden" aria-label="Read the word aloud">
-      <span class="btnIcon">&#128264;</span> IDK
-    </button>
-    <div id="tapHint">Tap anywhere to show the next word</div>
+    <div id="tapHint">Tap anywhere to hear the word and see the next one</div>
   </div>
 
   <!-- End screen -->
@@ -429,7 +424,7 @@
 
       <div id="aboutSection">
         <label class="sectionTitle">About</label>
-        <p class="aboutDesc">Flash Words shows one word at a time so a reader can practice recognizing it quickly, while a helper taps to advance through a batch of words.</p>
+        <p class="aboutDesc">Flash Words shows one word at a time so a reader can practice recognizing it quickly; tapping the screen reads the word aloud and reveals the next one.</p>
         <p class="sourcesTitle">Dictionary sources</p>
         <ul>
           <li><strong>Dolch lists</strong> (Pre-K, Kindergarten, 1st&ndash;3rd Grade, Nouns, and combined lists) &mdash; Edward Dolch's 1936 sight word list, as commonly published by <a href="https://www.sightwords.com" target="_blank" rel="noopener">SightWords.com</a>.</li>
@@ -480,7 +475,6 @@
   const topbar = document.getElementById("topbar");
   const wordText = document.getElementById("wordText");
   const wordButton = document.getElementById("wordButton");
-  const idkBtn = document.getElementById("idkBtn");
   const backBtn = document.getElementById("backBtn");
   const progressDisplay = document.getElementById("progressDisplay");
   const timerDisplay = document.getElementById("timerDisplay");
@@ -561,6 +555,10 @@
   let timerInterval = null;
   let startTime = null;
   let elapsedMs = 0;
+  let isPaused = false;       // true while the word is showing green / being read aloud
+  let pauseFallbackTimer = null;
+  let pauseToken = 0;         // guards against a stale/late speech callback (e.g. from a
+                               // cancelled utterance) firing after a new batch/word has started
 
   function shuffle(arr) {
     const a = arr.slice();
@@ -618,37 +616,31 @@
 
   function showWord() {
     wordText.textContent = batchWords[currentIndex];
+    wordText.classList.remove("confirming");
     progressDisplay.textContent = (currentIndex + 1) + " / " + batchWords.length;
-    backBtn.disabled = currentIndex === 0;
+    backBtn.disabled = currentIndex === 0 || isPaused;
   }
 
-  // ---- Text-to-speech ("IDK" button) ----
+  // ---- Text-to-speech (reads the word back on tap) ----
   const ttsSupported = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-  if (ttsSupported) {
-    idkBtn.classList.remove("hidden");
-  }
-
-  function speakCurrentWord() {
-    if (!ttsSupported) return;
-    window.speechSynthesis.cancel(); // stop any word still being spoken
-    const utterance = new SpeechSynthesisUtterance(batchWords[currentIndex]);
-    utterance.lang = "en-US";
-    utterance.rate = 0.85;
-    window.speechSynthesis.speak(utterance);
-  }
-
-  idkBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    speakCurrentWord();
-  });
 
   backBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     goBack();
   });
 
-  function startBatch() {
+  function cancelPause() {
+    isPaused = false;
+    pauseToken++; // invalidate any in-flight utterance's callbacks
+    if (pauseFallbackTimer) {
+      clearTimeout(pauseFallbackTimer);
+      pauseFallbackTimer = null;
+    }
     if (ttsSupported) window.speechSynthesis.cancel();
+  }
+
+  function startBatch() {
+    cancelPause();
     batchWords = buildBatch();
     currentIndex = 0;
 
@@ -668,8 +660,10 @@
     }
   }
 
-  function advance() {
-    if (ttsSupported) window.speechSynthesis.cancel();
+  // Moves on to the next word (or finishes the batch on the last word).
+  // Called once the "confirming" pause (green word + read-aloud) is done.
+  function moveOn() {
+    isPaused = false;
     if (currentIndex < batchWords.length - 1) {
       currentIndex++;
       showWord();
@@ -678,8 +672,49 @@
     }
   }
 
+  // Tapping the card: word turns green, screen pauses, the word is read
+  // aloud, then the next word appears. If TTS isn't supported, just skip
+  // straight to the next word (nothing to read, nothing to pause for).
+  function confirmAndAdvance() {
+    if (isPaused) return; // ignore taps while already paused/reading
+
+    if (!ttsSupported) {
+      moveOn();
+      return;
+    }
+
+    isPaused = true;
+    backBtn.disabled = true;
+    wordText.classList.add("confirming");
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(batchWords[currentIndex]);
+    utterance.lang = "en-US";
+    utterance.rate = 0.85;
+
+    const myToken = ++pauseToken;
+    let settled = false;
+    const proceed = () => {
+      if (settled || myToken !== pauseToken) return; // ignore stale/late callbacks
+      settled = true;
+      if (pauseFallbackTimer) {
+        clearTimeout(pauseFallbackTimer);
+        pauseFallbackTimer = null;
+      }
+      moveOn();
+    };
+    utterance.onend = proceed;
+    utterance.onerror = proceed;
+
+    // Safety net: some browsers occasionally never fire onend/onerror.
+    // Don't leave the app stuck paused if that happens.
+    pauseFallbackTimer = setTimeout(proceed, 2500);
+
+    window.speechSynthesis.speak(utterance);
+  }
+
   function goBack() {
-    if (currentIndex === 0) return;
+    if (currentIndex === 0 || isPaused) return;
     if (ttsSupported) window.speechSynthesis.cancel();
     currentIndex--;
     showWord();
@@ -702,7 +737,7 @@
     }
   }
 
-  wordButton.addEventListener("click", advance);
+  wordButton.addEventListener("click", confirmAndAdvance);
   startBtn.addEventListener("click", startBatch);
   restartBtn.addEventListener("click", startBatch);
 
